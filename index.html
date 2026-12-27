@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffe27a">
+<title>오늘 점심 뭐 먹지?</title>
+<meta name="claude:search" content="점심 메뉴를 무작위로 뽑아 주는 페이지. 전체, 한식, 중식, 일식, 양식 중에서 고르고 버튼을 누르면 메뉴 하나가 접시 그림과 함께 크게 나온다. 노란 배경의 밝고 귀여운 화면. 점심 추천, 메뉴 룰렛.">
+<style>
+  /* ===== 색깔: 여기 값을 바꾸면 화면 전체 색이 바뀌어요 ===== */
+  :root {
+    color-scheme: light;
+    --bg: #ffe27a;       /* 배경 노랑 */
+    --ink: #4a2417;      /* 글씨 갈색 */
+    --white: #fffdf6;    /* 접시, 버튼 흰색 */
+    --red: #d93a26;      /* 뽑기 버튼 빨강 */
+    --red-dark: #9c2214;
+    --mint: #a9e5cf;     /* 접시 아래 식탁보 */
+  }
+
+  * { box-sizing: border-box; margin: 0; }
+
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    font-weight: 800;
+    word-break: keep-all;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* ===== 접었을 때: 위에서 아래로 한 줄 ===== */
+  main {
+    min-height: 100vh;
+    min-height: 100dvh;
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: max(20px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "title" "result" "controls";
+    gap: 18px;
+  }
+
+  h1 {
+    grid-area: title;
+    text-align: center;
+    font-size: 32px;
+    font-weight: 900;
+    line-height: 1.25;
+    letter-spacing: -0.03em;
+  }
+
+  .result {
+    grid-area: result;
+    min-height: 300px;
+    padding: 20px 12px;
+    border-radius: 36px;
+    background: var(--mint);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    text-align: center;
+  }
+
+  .plate {
+    width: 156px;
+    height: 156px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--white);
+    box-shadow: inset 0 0 0 12px var(--white), inset 0 0 0 15px #f3dfb4, 0 7px 0 #79c4a9;
+    display: grid;
+    place-items: center;
+    font-size: 78px;
+    line-height: 1;
+  }
+
+  .kind { font-size: 20px; min-height: 1.4em; line-height: 1.4; }
+
+  .menu {
+    font-size: min(46px, 12.5vw);
+    overflow-wrap: anywhere;
+    font-weight: 900;
+    line-height: 1.15;
+    letter-spacing: -0.04em;
+    min-height: 1.15em;
+  }
+
+  .pop { animation: pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); }
+  @keyframes pop {
+    from { transform: scale(0.5) rotate(-8deg); }
+    to   { transform: none; }
+  }
+
+  .controls { grid-area: controls; display: grid; gap: 18px; }
+
+  fieldset {
+    border: 0;
+    padding: 0;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .choice { position: relative; }
+  .choice:first-of-type { grid-column: 1 / -1; }
+  .choice input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .choice span {
+    display: grid;
+    place-items: center;
+    min-height: 56px;
+    border-radius: 20px;
+    background: var(--white);
+    font-size: 22px;
+  }
+  .choice input:checked + span { background: var(--ink); color: var(--white); }
+
+  #draw {
+    width: 100%;
+    min-height: 80px;
+    border: 0;
+    border-radius: 28px;
+    background: var(--red);
+    color: #fff;
+    font: inherit;
+    font-size: 32px;
+    font-weight: 900;
+    box-shadow: 0 7px 0 var(--red-dark);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  #draw:active { transform: translateY(5px); box-shadow: 0 2px 0 var(--red-dark); }
+
+  .choice input:focus-visible + span,
+  #draw:focus-visible { outline: 4px solid #1565c0; outline-offset: 3px; }
+
+  .hidden-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* ===== 펼쳤을 때: 왼쪽은 접시, 오른쪽은 버튼 ===== */
+  @media (min-width: 600px) {
+    main {
+      padding-left: 28px;
+      padding-right: 28px;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      grid-template-areas: "title title" "result controls";
+      grid-template-rows: auto minmax(0, 1fr);
+      gap: 24px;
+      max-height: 900px;
+    }
+    h1 { font-size: 44px; }
+    .plate { width: 220px; height: 220px; font-size: 112px; }
+    .result { gap: 20px; }
+    .kind { font-size: 24px; }
+    .menu { font-size: clamp(42px, 6.6vw, 56px); }
+    .controls { grid-template-rows: 1fr auto; gap: 24px; }
+    .choice span { height: 100%; min-height: 68px; font-size: 26px; }
+    #draw { min-height: 120px; font-size: 38px; }
+  }
+
+  /* ===== 접은 채로 가로로 눕혔을 때: 높이가 낮아서 조금 작게 ===== */
+  @media (min-width: 600px) and (max-height: 520px) {
+    main { gap: 12px; padding-top: 12px; padding-bottom: 18px; }
+    h1 { font-size: 26px; }
+    .result { min-height: 0; gap: 6px; padding: 10px; }
+    .plate { width: 108px; height: 108px; font-size: 54px; }
+    .kind { font-size: 18px; }
+    .menu { font-size: 38px; }
+    .controls { gap: 12px; }
+    .choice span { min-height: 48px; font-size: 20px; }
+    #draw { min-height: 68px; font-size: 28px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pop { animation: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>오늘 점심 뭐 먹지?</h1>
+
+  <section class="result" aria-live="polite" aria-atomic="true">
+    <div class="plate" id="plate" aria-hidden="true">🍽️</div>
+    <div>
+      <p class="kind" id="kind">버튼을 누르면</p>
+      <p class="menu" id="menu">골라 줄게요!</p>
+    </div>
+  </section>
+
+  <div class="controls">
+    <fieldset>
+      <legend class="hidden-label">음식 종류</legend>
+      <label class="choice"><input type="radio" name="kind" value="전체" checked><span>전체</span></label>
+      <label class="choice"><input type="radio" name="kind" value="한식"><span>한식</span></label>
+      <label class="choice"><input type="radio" name="kind" value="중식"><span>중식</span></label>
+      <label class="choice"><input type="radio" name="kind" value="일식"><span>일식</span></label>
+      <label class="choice"><input type="radio" name="kind" value="양식"><span>양식</span></label>
+    </fieldset>
+    <button type="button" id="draw">메뉴 뽑기</button>
+  </div>
+</main>
+
+<script>
+  /* ===== 메뉴 목록: 따옴표 안의 글자를 바꾸면 메뉴가 바뀌어요 =====
+     모양은 ["메뉴 이름", "그림"] 이에요. */
+  const MENUS = {
+    "한식": [
+      ["김치찌개", "🍲"], ["된장찌개", "🥘"], ["비빔밥", "🍚"], ["불고기", "🥩"], ["제육볶음", "🐷"],
+      ["냉면", "🍜"], ["삼계탕", "🐔"], ["순두부찌개", "🍲"], ["칼국수", "🍜"], ["김밥", "🍙"]
+    ],
+    "중식": [
+      ["짜장면", "🍜"], ["짬뽕", "🦑"], ["탕수육", "🐷"], ["볶음밥", "🍳"], ["마파두부", "🌶️"],
+      ["마라탕", "🍲"], ["군만두", "🥟"], ["깐풍기", "🍗"], ["잡채밥", "🍚"], ["우육면", "🍜"]
+    ],
+    "일식": [
+      ["초밥", "🍣"], ["돈가스", "🐷"], ["라멘", "🍜"], ["우동", "🍜"], ["규동", "🥩"],
+      ["메밀소바", "🥢"], ["카레라이스", "🍛"], ["오코노미야키", "🐙"], ["새우튀김덮밥", "🍤"], ["연어덮밥", "🐟"]
+    ],
+    "양식": [
+      ["토마토 파스타", "🍝"], ["크림 파스타", "🍝"], ["피자", "🍕"], ["햄버거", "🍔"], ["스테이크", "🥩"],
+      ["리소토", "🍚"], ["샌드위치", "🥪"], ["라자냐", "🧀"], ["시저 샐러드", "🥗"], ["치킨 부리토", "🌯"]
+    ]
+  };
+
+  const plate = document.getElementById("plate");
+  const kindText = document.getElementById("kind");
+  const menuText = document.getElementById("menu");
+  let lastMenu = "";   // 바로 전에 나온 메뉴를 기억해요
+
+  function drawMenu() {
+    const chosen = document.querySelector('input[name="kind"]:checked').value;
+    const kinds = chosen === "전체" ? Object.keys(MENUS) : [chosen];
+
+    // 고른 종류의 메뉴를 모으고, 바로 전에 나온 메뉴는 빼요
+    const candidates = [];
+    for (const kind of kinds) {
+      for (const [name, picture] of MENUS[kind]) {
+        if (name !== lastMenu) candidates.push({ kind, name, picture });
+      }
+    }
+
+    // 남은 것 중 하나를 무작위로 골라 보여 줘요
+    const pick = candidates[Math.floor(Math.random() * candidates.length)];
+    lastMenu = pick.name;
+    plate.textContent = pick.picture;
+    kindText.textContent = "오늘은 " + pick.kind + "!";
+    menuText.textContent = pick.name;
+
+    // 튀어나오는 움직임을 처음부터 다시 재생해요
+    for (const el of [plate, menuText]) {
+      el.classList.remove("pop");
+      void el.offsetWidth;
+      el.classList.add("pop");
+    }
+  }
+
+  document.getElementById("draw").addEventListener("click", drawMenu);
+</script>
+</body>
+</html>
